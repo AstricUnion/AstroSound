@@ -9,7 +9,7 @@
 ---@field pitch number? Pitch of sound (0-100), by default 1
 ---@field fadeMin number? Minimal fading distance for sound (50 - 100). By default 50
 ---@field fadeMax number? Maximal fading distance for sound (5 000 - 200 000). By default 20000
----@field useSimpleFade boolean? Use simple fade. By default true
+---@field useSimpleFade boolean? Use simple fade. By default false
 ---@field looping boolean? Loop sound. By default false. Looping sounds have protection from deleting for limits
 
 ---@class SoundParent
@@ -38,8 +38,8 @@ local function garbageCollector()
         local newSounds = {}
         for _, snd in ipairs(v) do
             if isValid(snd) then
-                local loop = !snd:isLooping()
-                if (!loop and soundsLeft < 3) or (loop and soundsLeft < 2) or snd:getTime() == snd:getLength() then
+                local loop = snd:isLooping()
+                if !loop and (soundsLeft < 3 or snd:getTime() == snd:getLength()) then
                     snd:stop()
                     soundsLeft = soundsLeft + 1
                     goto cont
@@ -64,9 +64,9 @@ function astrosound.play(tbl)
     local ent = tbl.ent or tbl[3]
     local volume = tbl.volume or tbl[4] or 1
     local pitch = tbl.pitch or tbl[5] or 1
-    local fadeMin = tbl.fadeMin or tbl[6] or 50
-    local fadeMax = tbl.fadeMax or tbl[7] or 20000
-    local useAdvancedFade = !(tbl.useSimpleFade == nil and tbl[8] or tbl.useSimpleFade)
+    local fadeMin = tbl.fadeMin or tbl[6] or 200
+    local fadeMax = tbl.fadeMax or tbl[7] or 5000
+    local useSimpleFade = tbl.useSimpleFade == nil or tbl[8] or false
     local looping = tbl.looping or tbl[9] or false
     if CLIENT then
         local path = astrosound.preloaded[identifier]
@@ -85,7 +85,7 @@ function astrosound.play(tbl)
             end
             snd:setVolume(volume)
             snd:setPitch(pitch)
-            snd:setFade(fadeMin, fadeMax, !useAdvancedFade)
+            snd:setFade(fadeMin, fadeMax, useSimpleFade)
             snd:setLooping(looping)
         end)
     else
@@ -108,6 +108,7 @@ if CLIENT then
     ---@param path string Path to sound
     function astrosound.preloadFile(identifier, path)
         astrosound.preloaded[identifier] = path
+        hook.run("AstroSoundPreloaded", identifier)
     end
 
     ---[CLIENT] Preload URL sound
@@ -122,17 +123,20 @@ if CLIENT then
                 local path = file.writeTemp(identifier .. ".txt", body)
                 astrosound.preloaded[identifier] = path
                 astrosound.loads = astrosound.loads - 1
+                hook.run("AstroSoundPreloaded", identifier)
             end)
         end)
     end
 
-    hook.add("Think", "AstroSoundParent", function()
+    hook.add("RenderOffscreen", "AstroSoundParent", function()
         if table.isEmpty(astrosound.parent) then return end
         local newParent = {}
         for _, v in ipairs(astrosound.parent) do
             if isValid(v.snd) and isValid(v.ent) then
                 newParent[#newParent+1] = v
                 v.snd:setPos(v.ent:localToWorld(v.offset))
+            elseif isValid(v.snd) then
+                v.snd:stop()
             end
         end
         astrosound.parent = newParent
