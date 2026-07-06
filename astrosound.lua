@@ -28,18 +28,19 @@ astrosound.preloaded = {}
 astrosound.loads = 0
 astrosound.playing = {}
 astrosound.parent = {}
+astrosound.threshold = 1
 
 
 local function garbageCollector()
+    local threshold = astrosound.threshold
     local soundsLeft = bass.soundsLeft()
-    if soundsLeft > 2 then return end
+    if soundsLeft > threshold then return end
     for id, v in pairs(astrosound.playing) do
-        if soundsLeft > 2 then break end
         local newSounds = {}
         for _, snd in ipairs(v) do
             if isValid(snd) then
                 local loop = snd:isLooping()
-                if !loop and (soundsLeft < 3 or snd:getTime() == snd:getLength()) then
+                if !loop and (soundsLeft <= threshold or snd:getTime() == snd:getLength()) then
                     snd:stop()
                     soundsLeft = soundsLeft + 1
                     goto cont
@@ -48,7 +49,6 @@ local function garbageCollector()
             else
                 soundsLeft = soundsLeft + 1
             end
-            if soundsLeft > 2 then break end
             ::cont::
         end
         astrosound.playing[id] = newSounds
@@ -66,7 +66,7 @@ function astrosound.play(tbl)
     local pitch = tbl.pitch or tbl[5] or 1
     local fadeMin = tbl.fadeMin or tbl[6] or 200
     local fadeMax = tbl.fadeMax or tbl[7] or 5000
-    local useSimpleFade = tbl.useSimpleFade == nil or tbl[8] or false
+    local useSimpleFade = tbl.useSimpleFade == nil and tbl[8] or tbl.useSimpleFade or false
     local looping = tbl.looping or tbl[9] or false
     if CLIENT then
         local path = astrosound.preloaded[identifier]
@@ -135,7 +135,7 @@ if CLIENT then
             if isValid(v.snd) and isValid(v.ent) then
                 newParent[#newParent+1] = v
                 v.snd:setPos(v.ent:localToWorld(v.offset))
-            elseif isValid(v.snd) then
+            elseif isValid(v.snd) and v.snd:isLooping() then
                 v.snd:stop()
             end
         end
