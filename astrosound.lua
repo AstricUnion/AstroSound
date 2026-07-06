@@ -22,10 +22,10 @@
 ---@field preloaded table<string, string>
 ---@field playing table<string, Bass[]>
 ---@field parent SoundParent[] Sounds to parent
----@field loads number How many sounds loads now
+---@field toPreload table<string, string> Sounds to preload
 local astrosound = {}
 astrosound.preloaded = {}
-astrosound.loads = 0
+astrosound.toPreload = {}
 astrosound.playing = {}
 astrosound.parent = {}
 astrosound.threshold = 1
@@ -111,21 +111,31 @@ if CLIENT then
         hook.run("AstroSoundPreloaded", identifier)
     end
 
+    local cor = coroutine.wrap(function()
+        while true do
+            coroutine.yield()
+            for id, url in pairs(astrosound.toPreload) do
+                if !http.canRequest() then break end
+                http.get(url, function(body)
+                    local name = id .. ".txt"
+                    local status, path = pcall(file.writeTemp, name, body)
+                    path = status and path or file.existsTemp(name)
+                    if !path then return end
+                    astrosound.preloaded[id] = path
+                    hook.run("AstroSoundPreloaded", id)
+                end)
+                astrosound.toPreload[id] = nil
+            end
+        end
+    end)
+
+    hook.add("Think", "AstroSoundPreload", cor)
+
     ---[CLIENT] Preload URL sound
     ---@param identifier string Unique identifier of sound
     ---@param url string URL of sound
     function astrosound.preloadURL(identifier, url)
-        astrosound.loads = astrosound.loads + 1
-        -- TODO: coroutine
-        timer.simple(0.5 * astrosound.loads, function()
-            if !http.canRequest() then return end
-            http.get(url, function(body)
-                local path = file.writeTemp(identifier .. ".txt", body)
-                astrosound.preloaded[identifier] = path
-                astrosound.loads = astrosound.loads - 1
-                hook.run("AstroSoundPreloaded", identifier)
-            end)
-        end)
+        astrosound.toPreload[identifier] = url
     end
 
     hook.add("RenderOffscreen", "AstroSoundParent", function()
