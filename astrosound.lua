@@ -11,6 +11,8 @@
 ---@field fadeMax number? Maximal fading distance for sound (5 000 - 200 000). By default 20000
 ---@field useSimpleFade boolean? Use simple fade. By default false
 ---@field looping boolean? Loop sound. By default false. Looping sounds have protection from deleting for limits
+---@field time number? Time of sound to start
+---@field callback fun(sound: Bass)? Sound callback, when created
 
 ---@class SoundParent
 ---@field offset Vector
@@ -68,12 +70,15 @@ function astrosound.play(tbl)
     local fadeMax = tbl.fadeMax or tbl[7] or 5000
     local useSimpleFade = tbl.useSimpleFade == nil and tbl[8] or tbl.useSimpleFade or false
     local looping = tbl.looping or tbl[9] or false
+    local time = tbl.time or tbl[10] or 0
+    local callback = tbl.callback or tbl[11]
     if CLIENT then
         local path = astrosound.preloaded[identifier]
         if !path then return end
         garbageCollector()
         bass.loadFile(path, "3d noblock", function(snd)
             if !snd then return end
+            if callback then callback(snd) end
             local currentPlaying = astrosound.playing[identifier] or {}
             currentPlaying[#currentPlaying+1] = snd
             astrosound.playing[identifier] = currentPlaying
@@ -83,6 +88,7 @@ function astrosound.play(tbl)
             else
                 snd:setPos(pos)
             end
+            snd:setTime(time)
             snd:setVolume(volume)
             snd:setPitch(pitch)
             snd:setFade(fadeMin, fadeMax, useSimpleFade)
